@@ -1,0 +1,3047 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="description" content="Android 離線掃描記錄與 Excel (.xlsx) 匯出工具，支援跨日批次作業、兩層 oid 防重與跨檔案連續序號。" />
+  <title>入倉掃描記錄 | Packing Logger</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f766e'/%3E%3Cpath d='M16 24l16-8 16 8v16l-16 8-16-8V24z' fill='none' stroke='%23ffffff' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='M16 24l16 8 16-8M32 32v16' fill='none' stroke='%23ffffff' stroke-width='3.5' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg: #f1f4f8;
+      --surface: #ffffff;
+      --surface-subtle: #f8fafc;
+      --border: #dde3ec;
+      --border-strong: #c5cfdc;
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+
+      --primary: #0f766e;
+      --primary-hover: #0d625b;
+      --primary-active: #0a4f4a;
+      --primary-soft: #e6f4f2;
+      --primary-ring: rgba(15, 118, 110, 0.22);
+
+      --success: #15803d;
+      --success-bg: #ecfdf3;
+      --success-border: #a7f3d0;
+
+      --warning: #b45309;
+      --warning-bg: #fffbeb;
+      --warning-border: #fcd34d;
+
+      --danger: #b91c1c;
+      --danger-hover: #991b1b;
+      --danger-bg: #fef2f2;
+      --danger-border: #fecaca;
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+      --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.08);
+      --shadow-modal: 0 20px 50px rgba(15, 23, 42, 0.28);
+
+      --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, "SF Mono", "Roboto Mono", Menlo, Consolas, monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100%;
+    }
+
+    .app-shell {
+      max-width: 560px;
+      margin: 0 auto;
+      padding: max(10px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* Top Header */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 2px 2px 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--primary);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--text);
+      line-height: 1.2;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 1px;
+    }
+
+    .storage-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--success);
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    .storage-dot.warn {
+      background: #d97706;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      height: 36px;
+      padding: 0 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-secondary);
+      border-radius: var(--radius-sm);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.97);
+    }
+
+    .icon-btn.active {
+      background: var(--primary-soft);
+      border-color: rgba(15, 118, 110, 0.35);
+      color: var(--primary);
+    }
+
+    /* Storage Warning Banner (only shown if storage is restricted) */
+    .storage-alert {
+      display: none;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background: var(--warning-bg);
+      border: 1px solid var(--warning-border);
+      color: #92400e;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .storage-alert.visible {
+      display: block;
+    }
+
+    /* Compact Metrics Strip */
+    .metrics-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .metric-cell {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 8px 10px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .metric-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      letter-spacing: 0.01em;
+    }
+
+    .metric-value {
+      font-family: var(--font-mono);
+      font-size: 19px;
+      font-weight: 700;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.2;
+    }
+
+    .metric-value.accent {
+      color: var(--primary);
+    }
+
+    /* Primary Entry Card */
+    .entry-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 14px;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    /* Fixed-slot Feedback Banner */
+    .status-banner {
+      min-height: 38px;
+      padding: 8px 11px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+      word-break: break-word;
+    }
+
+    .status-banner.success {
+      background: var(--success-bg);
+      border-color: var(--success-border);
+      color: var(--success);
+    }
+
+    .status-banner.error {
+      background: var(--danger-bg);
+      border-color: var(--danger-border);
+      color: var(--danger);
+    }
+
+    .status-banner.warning {
+      background: var(--warning-bg);
+      border-color: var(--warning-border);
+      color: var(--warning);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      flex-shrink: 0;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .field-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+      font-family: var(--font-mono);
+      letter-spacing: 0.01em;
+    }
+
+    .field-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .text-input {
+      width: 100%;
+      height: 50px;
+      padding: 0 40px 0 14px;
+      border: 1.5px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      background: var(--surface-subtle);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    .text-input::placeholder {
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 400;
+      color: #94a3b8;
+    }
+
+    .text-input:focus {
+      background: #ffffff;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 4px var(--primary-ring);
+    }
+
+    .text-input.input-error {
+      border-color: var(--danger);
+      background: #fff8f8;
+      box-shadow: 0 0 0 4px rgba(185, 28, 28, 0.16);
+      animation: fieldShake 0.28s ease-in-out;
+    }
+
+    .clear-field-btn {
+      position: absolute;
+      right: 8px;
+      width: 28px;
+      height: 28px;
+      border: none;
+      border-radius: 50%;
+      background: #e2e8f0;
+      color: #475569;
+      font-size: 16px;
+      line-height: 1;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .clear-field-btn.visible {
+      display: inline-flex;
+    }
+
+    @keyframes fieldShake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-5px); }
+      75% { transform: translateX(5px); }
+    }
+
+    .form-row-split {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      align-items: end;
+    }
+
+    .form-row-split .field-header {
+      gap: 4px;
+    }
+
+    .form-row-split .field-hint {
+      white-space: nowrap;
+    }
+
+    @media (max-width: 350px) {
+      .form-row-split {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Buttons */
+    .btn {
+      border: none;
+      border-radius: var(--radius-md);
+      font-family: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      transition: background 0.15s, transform 0.1s, opacity 0.15s, border-color 0.15s;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: scale(0.985);
+    }
+
+    .btn:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+
+    .btn-save {
+      width: 100%;
+      height: 52px;
+      margin-top: 2px;
+      background: var(--primary);
+      color: #ffffff;
+      font-size: 17px;
+      letter-spacing: 0.02em;
+      box-shadow: 0 4px 12px rgba(15, 118, 110, 0.25);
+    }
+
+    .btn-save:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .btn-save:active:not(:disabled) {
+      background: var(--primary-active);
+    }
+
+    .action-bar {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+    }
+
+    .action-bar.has-share {
+      grid-template-columns: 1fr auto auto;
+    }
+
+    .btn-export {
+      height: 46px;
+      padding: 0 14px;
+      background: #0f172a;
+      color: #ffffff;
+      font-size: 14px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .btn-export:hover:not(:disabled) {
+      background: #1e293b;
+    }
+
+    .btn-secondary {
+      height: 46px;
+      padding: 0 14px;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      font-size: 14px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--surface-subtle);
+    }
+
+    .btn-danger-outline {
+      height: 42px;
+      padding: 0 12px;
+      background: var(--surface);
+      color: var(--danger);
+      border: 1px solid var(--danger-border);
+      font-size: 13px;
+    }
+
+    .btn-danger-outline:hover:not(:disabled) {
+      background: var(--danger-bg);
+    }
+
+    .btn-danger {
+      height: 44px;
+      padding: 0 16px;
+      background: var(--danger);
+      color: #ffffff;
+      font-size: 14px;
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: var(--danger-hover);
+    }
+
+    .btn-warning {
+      height: 44px;
+      padding: 0 16px;
+      background: #d97706;
+      color: #ffffff;
+      font-size: 14px;
+    }
+
+    .btn-warning:hover:not(:disabled) {
+      background: #b45309;
+    }
+
+    /* Collapsible Tools Panel */
+    .tools-panel {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 14px;
+      box-shadow: var(--shadow-sm);
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .tools-panel.open {
+      display: flex;
+    }
+
+    .tools-section-title {
+      margin: 0;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .tools-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .tool-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+    }
+
+    .tool-info {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .tool-name {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .tool-desc {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .tool-action-btn {
+      flex-shrink: 0;
+      height: 36px;
+      padding: 0 12px;
+      font-size: 13px;
+    }
+
+    .storage-meta-line {
+      font-size: 12px;
+      color: var(--text-muted);
+      padding-top: 4px;
+      border-top: 1px dashed var(--border);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    /* Records List Section */
+    .records-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+
+    .records-header {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .records-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .records-meta {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+
+    .records-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      max-height: 440px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .record-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      transition: background 0.15s;
+    }
+
+    .record-item:last-child {
+      border-bottom: none;
+    }
+
+    .record-item.just-added {
+      animation: rowHighlight 1.1s ease-out;
+    }
+
+    @keyframes rowHighlight {
+      0% { background: #d1fae5; }
+      100% { background: transparent; }
+    }
+
+    .record-main {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .record-top {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .record-no {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 1px 7px;
+      border-radius: 6px;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    .record-oid {
+      font-family: var(--font-mono);
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+      word-break: break-all;
+    }
+
+    .history-tag {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--warning);
+      background: var(--warning-bg);
+      border: 1px solid var(--warning-border);
+      padding: 0 6px;
+      border-radius: 5px;
+      white-space: nowrap;
+    }
+
+    .record-sub {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+    }
+
+    .record-sub span {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .record-sub .lbl {
+      color: var(--text-muted);
+      font-family: var(--font-sans);
+    }
+
+    .record-del-btn {
+      flex-shrink: 0;
+      height: 34px;
+      padding: 0 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--danger-border);
+      background: #ffffff;
+      color: var(--danger);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .record-del-btn:active {
+      background: var(--danger-bg);
+      transform: scale(0.96);
+    }
+
+    .empty-state {
+      padding: 28px 16px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    /* Accessible Custom Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.56);
+      backdrop-filter: blur(2px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 1000;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-dialog {
+      width: 100%;
+      max-width: 420px;
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-modal);
+      overflow: hidden;
+      animation: modalIn 0.16s ease-out;
+    }
+
+    @keyframes modalIn {
+      from { opacity: 0; transform: scale(0.96) translateY(6px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    .modal-header {
+      padding: 15px 16px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .modal-header.warning {
+      background: var(--warning-bg);
+      border-bottom-color: var(--warning-border);
+      color: #92400e;
+    }
+
+    .modal-header.danger {
+      background: var(--danger-bg);
+      border-bottom-color: var(--danger-border);
+      color: var(--danger);
+    }
+
+    .modal-header.success {
+      background: var(--success-bg);
+      border-bottom-color: var(--success-border);
+      color: var(--success);
+    }
+
+    .modal-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .modal-body {
+      padding: 14px 16px;
+      font-size: 14px;
+      color: var(--text);
+      line-height: 1.55;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .modal-detail-box {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      font-size: 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .modal-detail-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .modal-detail-row .k {
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .modal-detail-row .v {
+      font-family: var(--font-mono);
+      font-weight: 600;
+      color: var(--text);
+      text-align: right;
+      word-break: break-all;
+    }
+
+    .modal-checkbox-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 9px 11px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .modal-checkbox-row input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      margin: 1px 0 0;
+      accent-color: var(--primary);
+      flex-shrink: 0;
+    }
+
+    .modal-confirm-input {
+      width: 100%;
+      height: 44px;
+      padding: 0 12px;
+      border: 1.5px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 700;
+      outline: none;
+    }
+
+    .modal-confirm-input:focus {
+      border-color: var(--danger);
+      box-shadow: 0 0 0 3px rgba(185, 28, 28, 0.16);
+    }
+
+    .modal-footer {
+      padding: 12px 16px 15px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+    }
+
+    .modal-footer .btn {
+      flex: 1;
+      min-width: 120px;
+      height: 44px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      border: 0;
+    }
+  </style>
+</head>
+<body>
+  <main class="app-shell">
+    <!-- Header -->
+    <header class="top-bar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
+            <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">入倉掃描記錄</h1>
+          <div class="brand-sub">
+            <span id="storage-dot" class="storage-dot" aria-hidden="true"></span>
+            <span id="storage-status-short">離線本機儲存就緒</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button type="button" id="sound-toggle-btn" class="icon-btn active" aria-pressed="true" title="切換提示音效與震動">
+          <span id="sound-icon" aria-hidden="true">🔊</span>
+          <span id="sound-label">音效開</span>
+        </button>
+        <button type="button" id="tools-toggle-btn" class="icon-btn" aria-expanded="false" aria-controls="tools-panel">
+          <span>⚙️</span>
+          <span>工具</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Restricted Storage Alert -->
+    <div id="storage-alert" class="storage-alert" role="alert"></div>
+
+    <!-- Compact Metrics Strip -->
+    <section class="metrics-strip" aria-label="批次統計">
+      <div class="metric-cell">
+        <span class="metric-label">下一個序號</span>
+        <span id="metric-next-no" class="metric-value accent">#1</span>
+      </div>
+      <div class="metric-cell">
+        <span class="metric-label">本批筆數</span>
+        <span id="metric-batch-count" class="metric-value">0</span>
+      </div>
+      <div class="metric-cell">
+        <span class="metric-label">舊批防重庫</span>
+        <span id="metric-history-count" class="metric-value">0</span>
+      </div>
+    </section>
+
+    <!-- Primary Input Form Card -->
+    <section class="entry-card" aria-label="掃描輸入區">
+      <div id="status-banner" class="status-banner" role="status" aria-live="polite">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="status-text">請掃描或輸入 oid 開始記錄</span>
+      </div>
+
+      <form id="entry-form" novalidate autocomplete="off">
+        <div style="display:flex; flex-direction:column; gap:11px;">
+          <div class="field-group">
+            <div class="field-header">
+              <label class="field-label" for="input-oid">oid</label>
+              <span class="field-hint">必填 · Enter 查重並跳至 box_number</span>
+            </div>
+            <div class="input-wrap">
+              <input
+                id="input-oid"
+                name="oid"
+                type="text"
+                class="text-input"
+                placeholder="掃描或輸入訂單編號"
+                inputmode="text"
+                enterkeyhint="next"
+                autocomplete="off"
+                autocorrect="off"
+                autocapitalize="off"
+                spellcheck="false"
+                autofocus
+              />
+              <button type="button" class="clear-field-btn" data-clear="input-oid" tabindex="-1" aria-label="清除 oid">×</button>
+            </div>
+          </div>
+
+          <div class="form-row-split">
+            <div class="field-group">
+              <div class="field-header">
+                <label class="field-label" for="input-box">box_number</label>
+                <span class="field-hint">→ weight</span>
+              </div>
+              <div class="input-wrap">
+                <input
+                  id="input-box"
+                  name="box_number"
+                  type="text"
+                  class="text-input"
+                  placeholder="箱號"
+                  inputmode="text"
+                  enterkeyhint="next"
+                  autocomplete="off"
+                  autocorrect="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                />
+                <button type="button" class="clear-field-btn" data-clear="input-box" tabindex="-1" aria-label="清除 box_number">×</button>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <div class="field-header">
+                <label class="field-label" for="input-weight">weight</label>
+                <span class="field-hint">正整數 · 儲存</span>
+              </div>
+              <div class="input-wrap">
+                <input
+                  id="input-weight"
+                  name="weight"
+                  type="text"
+                  class="text-input"
+                  placeholder="重量 (整數)"
+                  inputmode="numeric"
+                  pattern="[0-9]*"
+                  enterkeyhint="done"
+                  autocomplete="off"
+                  autocorrect="off"
+                  spellcheck="false"
+                />
+                <button type="button" class="clear-field-btn" data-clear="input-weight" tabindex="-1" aria-label="清除 weight">×</button>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" id="save-btn" class="btn btn-save">
+            <span>Save 儲存記錄</span>
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Primary Batch Actions -->
+    <section id="action-bar" class="action-bar" aria-label="匯出與批次操作">
+      <button type="button" id="export-btn" class="btn btn-export" disabled>
+        <span>匯出 Excel (.xlsx)</span>
+      </button>
+      <button type="button" id="share-btn" class="btn btn-secondary" style="display:none;" disabled>
+        <span>分享</span>
+      </button>
+      <button type="button" id="clear-batch-btn" class="btn btn-secondary" disabled>
+        <span>結束本批</span>
+      </button>
+    </section>
+
+    <!-- Collapsible Tools & Reset Panel -->
+    <section id="tools-panel" class="tools-panel" aria-label="匯入與重置工具">
+      <h2 class="tools-section-title">跨檔案匯入與重置工具</h2>
+
+      <div class="tools-grid">
+        <div class="tool-row">
+          <div class="tool-info">
+            <div class="tool-name">匯入舊 Excel (.xlsx) 防重</div>
+            <div class="tool-desc">可一次多選舊檔，匯入舊批 oid 防重並自動接續最大序號</div>
+          </div>
+          <button type="button" id="import-xlsx-btn" class="btn btn-secondary tool-action-btn">選擇檔案</button>
+          <input id="import-xlsx-input" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple class="sr-only" />
+        </div>
+
+        <div class="tool-row">
+          <div class="tool-info">
+            <div class="tool-name">只 Reset 序號回 1</div>
+            <div class="tool-desc">下一個序號歸 1，完整保留舊批次 oid 歷史防重庫</div>
+          </div>
+          <button type="button" id="reset-seq-btn" class="btn btn-danger-outline tool-action-btn">重設序號</button>
+        </div>
+
+        <div class="tool-row">
+          <div class="tool-info">
+            <div class="tool-name">完全 Reset（清空所有資料）</div>
+            <div class="tool-desc">清空本批記錄、清空舊批歷史防重庫，並將序號歸 1</div>
+          </div>
+          <button type="button" id="reset-all-btn" class="btn btn-danger-outline tool-action-btn">完全重置</button>
+        </div>
+      </div>
+
+      <div class="storage-meta-line">
+        <span id="storage-detail-text">儲存引擎：檢查中...</span>
+        <span id="batch-start-text">本批開始：尚未開始</span>
+      </div>
+    </section>
+
+    <!-- Current Batch Records List -->
+    <section class="records-card" aria-label="本批已儲存記錄">
+      <div class="records-header">
+        <h2 class="records-title">本批記錄清單（最新在前）</h2>
+        <span id="records-range-label" class="records-meta">0 筆</span>
+      </div>
+      <ul id="records-list" class="records-list">
+        <li class="empty-state">目前本批次尚無記錄。掃描或輸入上方三個欄位後按 Enter 或 Save 即可新增。</li>
+      </ul>
+    </section>
+  </main>
+
+  <!-- Custom Modal Dialog -->
+  <div id="modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-hidden="true">
+    <div class="modal-dialog">
+      <div id="modal-header" class="modal-header">
+        <h3 id="modal-title" class="modal-title">提示</h3>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+      <div id="modal-footer" class="modal-footer"></div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* =====================================================================
+       * 1. Utilities (Date Formatting, Escaping, CRC32, UTF-8)
+       * ===================================================================== */
+      const textEncoder = new TextEncoder();
+      const textDecoder = new TextDecoder('utf-8');
+
+      function pad2(n) {
+        return String(n).padStart(2, '0');
+      }
+
+      function formatLocalTimestamp(date = new Date()) {
+        return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`;
+      }
+
+      function formatFileStamp(date = new Date()) {
+        return `${date.getFullYear()}${pad2(date.getMonth() + 1)}${pad2(date.getDate())}_${pad2(date.getHours())}${pad2(date.getMinutes())}${pad2(date.getSeconds())}`;
+      }
+
+      function normalizeOidKey(oid) {
+        return String(oid || '').trim().toUpperCase();
+      }
+
+      function sanitizeXmlText(value) {
+        return String(value ?? '')
+          .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&apos;');
+      }
+
+      function escapeHtml(value) {
+        return String(value ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      // IEEE 802.3 CRC-32 lookup table
+      const CRC32_TABLE = (() => {
+        const table = new Uint32Array(256);
+        for (let i = 0; i < 256; i++) {
+          let c = i;
+          for (let j = 0; j < 8; j++) {
+            c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+          }
+          table[i] = c >>> 0;
+        }
+        return table;
+      })();
+
+      function crc32(bytes) {
+        let crc = 0xFFFFFFFF;
+        for (let i = 0; i < bytes.length; i++) {
+          crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+        }
+        return (crc ^ 0xFFFFFFFF) >>> 0;
+      }
+
+      function getDosDateTime(date = new Date()) {
+        const year = Math.max(1980, Math.min(2107, date.getFullYear()));
+        const dosTime =
+          ((date.getHours() & 0x1F) << 11) |
+          ((date.getMinutes() & 0x3F) << 5) |
+          ((Math.floor(date.getSeconds() / 2)) & 0x1F);
+        const dosDate =
+          (((year - 1980) & 0x7F) << 9) |
+          (((date.getMonth() + 1) & 0x0F) << 5) |
+          (date.getDate() & 0x1F);
+        return { dosTime, dosDate };
+      }
+
+      /* =====================================================================
+       * 2. Pure-JS Offline .xlsx Writer (ECMA-376 OOXML + Store ZIP)
+       * ===================================================================== */
+      function buildZipStore(entries) {
+        const now = new Date();
+        const { dosTime, dosDate } = getDosDateTime(now);
+        const localParts = [];
+        const centralParts = [];
+        let offset = 0;
+
+        for (const entry of entries) {
+          const nameBytes = textEncoder.encode(entry.name);
+          const dataBytes = entry.data instanceof Uint8Array
+            ? entry.data
+            : textEncoder.encode(entry.data);
+          const checksum = crc32(dataBytes);
+          const size = dataBytes.length;
+
+          // Local File Header (30 bytes + name)
+          const localHeader = new Uint8Array(30 + nameBytes.length);
+          const ldv = new DataView(localHeader.buffer);
+          ldv.setUint32(0, 0x04034b50, true); // signature
+          ldv.setUint16(4, 20, true);         // version needed (2.0)
+          ldv.setUint16(6, 0x0800, true);     // UTF-8 filename flag
+          ldv.setUint16(8, 0, true);          // method 0: Store
+          ldv.setUint16(10, dosTime, true);
+          ldv.setUint16(12, dosDate, true);
+          ldv.setUint32(14, checksum, true);
+          ldv.setUint32(18, size, true);
+          ldv.setUint32(22, size, true);
+          ldv.setUint16(26, nameBytes.length, true);
+          ldv.setUint16(28, 0, true);
+          localHeader.set(nameBytes, 30);
+
+          localParts.push(localHeader, dataBytes);
+
+          // Central Directory Header (46 bytes + name)
+          const centralHeader = new Uint8Array(46 + nameBytes.length);
+          const cdv = new DataView(centralHeader.buffer);
+          cdv.setUint32(0, 0x02014b50, true); // signature
+          cdv.setUint16(4, 20, true);         // version made by
+          cdv.setUint16(6, 20, true);         // version needed
+          cdv.setUint16(8, 0x0800, true);     // UTF-8 flag
+          cdv.setUint16(10, 0, true);         // method 0: Store
+          cdv.setUint16(12, dosTime, true);
+          cdv.setUint16(14, dosDate, true);
+          cdv.setUint32(16, checksum, true);
+          cdv.setUint32(20, size, true);
+          cdv.setUint32(24, size, true);
+          cdv.setUint16(28, nameBytes.length, true);
+          cdv.setUint16(30, 0, true);
+          cdv.setUint16(32, 0, true);
+          cdv.setUint16(34, 0, true);
+          cdv.setUint16(36, 0, true);
+          cdv.setUint32(38, 0, true);
+          cdv.setUint32(42, offset, true);    // local header offset
+          centralHeader.set(nameBytes, 46);
+
+          centralParts.push(centralHeader);
+          offset += localHeader.length + size;
+        }
+
+        const centralOffset = offset;
+        let centralSize = 0;
+        for (const p of centralParts) centralSize += p.length;
+
+        // End of Central Directory Record (22 bytes)
+        const eocd = new Uint8Array(22);
+        const edv = new DataView(eocd.buffer);
+        edv.setUint32(0, 0x06054b50, true);
+        edv.setUint16(4, 0, true);
+        edv.setUint16(6, 0, true);
+        edv.setUint16(8, entries.length, true);
+        edv.setUint16(10, entries.length, true);
+        edv.setUint32(12, centralSize, true);
+        edv.setUint32(16, centralOffset, true);
+        edv.setUint16(20, 0, true);
+
+        const totalLength = centralOffset + centralSize + eocd.length;
+        const output = new Uint8Array(totalLength);
+        let pos = 0;
+        for (const p of localParts) { output.set(p, pos); pos += p.length; }
+        for (const p of centralParts) { output.set(p, pos); pos += p.length; }
+        output.set(eocd, pos);
+        return output;
+      }
+
+      function buildXlsxBytes(records) {
+        const sorted = [...records].sort((a, b) => a.id - b.id);
+        const totalRows = sorted.length + 1;
+
+        const rowXmlParts = [];
+        // Row 1: Strict 5 English headers
+        rowXmlParts.push(
+          '<row r="1">' +
+            '<c r="A1" s="1" t="inlineStr"><is><t>no</t></is></c>' +
+            '<c r="B1" s="1" t="inlineStr"><is><t>oid</t></is></c>' +
+            '<c r="C1" s="1" t="inlineStr"><is><t>box_number</t></is></c>' +
+            '<c r="D1" s="1" t="inlineStr"><is><t>weight</t></is></c>' +
+            '<c r="E1" s="1" t="inlineStr"><is><t>timestamp</t></is></c>' +
+          '</row>'
+        );
+
+        for (let i = 0; i < sorted.length; i++) {
+          const rec = sorted[i];
+          const r = i + 2;
+          const noVal = Number(rec.no);
+          const weightVal = Number(rec.weight);
+          rowXmlParts.push(
+            `<row r="${r}">` +
+              `<c r="A${r}" s="3"><v>${noVal}</v></c>` +
+              `<c r="B${r}" s="2" t="inlineStr"><is><t xml:space="preserve">${sanitizeXmlText(rec.oid)}</t></is></c>` +
+              `<c r="C${r}" s="2" t="inlineStr"><is><t xml:space="preserve">${sanitizeXmlText(rec.box_number)}</t></is></c>` +
+              `<c r="D${r}" s="3"><v>${weightVal}</v></c>` +
+              `<c r="E${r}" s="2" t="inlineStr"><is><t>${sanitizeXmlText(rec.timestamp)}</t></is></c>` +
+            '</row>'
+          );
+        }
+
+        const contentTypesXml =
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+            '<Default Extension="xml" ContentType="application/xml"/>' +
+            '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+            '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+            '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+          '</Types>';
+
+        const rootRelsXml =
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+          '</Relationships>';
+
+        const workbookXml =
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+            '<sheets><sheet name="Records" sheetId="1" r:id="rId1"/></sheets>' +
+          '</workbook>';
+
+        const workbookRelsXml =
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+            '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+          '</Relationships>';
+
+        const stylesXml =
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+            '<fonts count="2">' +
+              '<font><sz val="11"/><name val="Calibri"/></font>' +
+              '<font><b/><sz val="11"/><name val="Calibri"/></font>' +
+            '</fonts>' +
+            '<fills count="3">' +
+              '<fill><patternFill patternType="none"/></fill>' +
+              '<fill><patternFill patternType="gray125"/></fill>' +
+              '<fill><patternFill patternType="solid"><fgColor rgb="FFEAF2F1"/><bgColor indexed="64"/></patternFill></fill>' +
+            '</fills>' +
+            '<borders count="2">' +
+              '<border><left/><right/><top/><bottom/><diagonal/></border>' +
+              '<border><left/><right/><top/><bottom style="thin"><color rgb="FFB8C4D0"/></bottom><diagonal/></border>' +
+            '</borders>' +
+            '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+            '<cellXfs count="4">' +
+              '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+              '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>' +
+              '<xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+              '<xf numFmtId="1" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+            '</cellXfs>' +
+          '</styleSheet>';
+
+        const sheetXml =
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+            `<dimension ref="A1:E${totalRows}"/>` +
+            '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+            '<cols>' +
+              '<col min="1" max="1" width="9" customWidth="1"/>' +
+              '<col min="2" max="2" width="24" customWidth="1"/>' +
+              '<col min="3" max="3" width="18" customWidth="1"/>' +
+              '<col min="4" max="4" width="12" customWidth="1"/>' +
+              '<col min="5" max="5" width="22" customWidth="1"/>' +
+            '</cols>' +
+            '<sheetData>' + rowXmlParts.join('') + '</sheetData>' +
+          '</worksheet>';
+
+        return buildZipStore([
+          { name: '[Content_Types].xml', data: contentTypesXml },
+          { name: '_rels/.rels', data: rootRelsXml },
+          { name: 'xl/workbook.xml', data: workbookXml },
+          { name: 'xl/_rels/workbook.xml.rels', data: workbookRelsXml },
+          { name: 'xl/styles.xml', data: stylesXml },
+          { name: 'xl/worksheets/sheet1.xml', data: sheetXml }
+        ]);
+      }
+
+      /* =====================================================================
+       * 3. Pure-JS Offline .xlsx Reader (ZIP Store + Deflate + SharedStrings)
+       * ===================================================================== */
+      async function inflateRawBytes(compressedBytes) {
+        if (typeof DecompressionStream === 'undefined') {
+          throw new Error('此瀏覽器版本不支援解壓縮壓縮型 .xlsx（需要 Chrome 103+）');
+        }
+        const stream = new Blob([compressedBytes])
+          .stream()
+          .pipeThrough(new DecompressionStream('deflate-raw'));
+        const buffer = await new Response(stream).arrayBuffer();
+        return new Uint8Array(buffer);
+      }
+
+      async function unzipEntries(arrayBuffer) {
+        const bytes = new Uint8Array(arrayBuffer);
+        const view = new DataView(arrayBuffer);
+
+        // Locate End of Central Directory (EOCD) scanning backwards
+        const minEocdOffset = Math.max(0, bytes.length - 65557);
+        let eocdOffset = -1;
+        for (let i = bytes.length - 22; i >= minEocdOffset; i--) {
+          if (view.getUint32(i, true) === 0x06054b50) {
+            eocdOffset = i;
+            break;
+          }
+        }
+        if (eocdOffset === -1) {
+          throw new Error('檔案不是有效的 .xlsx（ZIP 結構無效）');
+        }
+
+        const totalEntries = view.getUint16(eocdOffset + 10, true);
+        const centralDirOffset = view.getUint32(eocdOffset + 16, true);
+
+        const files = new Map();
+        let ptr = centralDirOffset;
+
+        for (let i = 0; i < totalEntries; i++) {
+          if (ptr + 46 > bytes.length || view.getUint32(ptr, true) !== 0x02014b50) {
+            throw new Error('.xlsx 目錄結構損壞');
+          }
+          const method = view.getUint16(ptr + 10, true);
+          const compSize = view.getUint32(ptr + 20, true);
+          const nameLen = view.getUint16(ptr + 28, true);
+          const extraLen = view.getUint16(ptr + 30, true);
+          const commentLen = view.getUint16(ptr + 32, true);
+          const localHeaderOffset = view.getUint32(ptr + 42, true);
+
+          const rawName = textDecoder.decode(bytes.subarray(ptr + 46, ptr + 46 + nameLen));
+          const normalizedName = rawName.replace(/^\/+/, '');
+          ptr += 46 + nameLen + extraLen + commentLen;
+
+          if (normalizedName.endsWith('/')) continue;
+
+          if (localHeaderOffset + 30 > bytes.length || view.getUint32(localHeaderOffset, true) !== 0x04034b50) {
+            continue;
+          }
+          const localNameLen = view.getUint16(localHeaderOffset + 26, true);
+          const localExtraLen = view.getUint16(localHeaderOffset + 28, true);
+          const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
+          const compSlice = bytes.subarray(dataStart, dataStart + compSize);
+
+          files.set(normalizedName, { method, compSlice });
+        }
+
+        async function readTextEntry(path) {
+          const entry = files.get(path.replace(/^\/+/, ''));
+          if (!entry) return null;
+          let rawBytes;
+          if (entry.method === 0) {
+            rawBytes = entry.compSlice;
+          } else if (entry.method === 8) {
+            rawBytes = await inflateRawBytes(entry.compSlice);
+          } else {
+            throw new Error(`不支援的 ZIP 壓縮方式 (${entry.method})`);
+          }
+          return textDecoder.decode(rawBytes);
+        }
+
+        return { files, readTextEntry };
+      }
+
+      function colLettersToIndex(ref) {
+        const match = /^([A-Za-z]+)/.exec(String(ref || ''));
+        if (!match) return -1;
+        const letters = match[1].toUpperCase();
+        let idx = 0;
+        for (let i = 0; i < letters.length; i++) {
+          idx = idx * 26 + (letters.charCodeAt(i) - 64);
+        }
+        return idx - 1;
+      }
+
+      function getDirectTextByLocalName(el, localName) {
+        const list = el.getElementsByTagName('*');
+        let result = '';
+        for (let i = 0; i < list.length; i++) {
+          const node = list[i];
+          if (node.localName === localName) {
+            // Skip phonetic runs inside sharedStrings
+            let p = node.parentElement;
+            let inPhonetic = false;
+            while (p && p !== el) {
+              if (p.localName === 'rPh') { inPhonetic = true; break; }
+              p = p.parentElement;
+            }
+            if (!inPhonetic) result += node.textContent || '';
+          }
+        }
+        return result;
+      }
+
+      async function parseXlsxFile(file) {
+        const buffer = await file.arrayBuffer();
+        const zip = await unzipEntries(buffer);
+        const parser = new DOMParser();
+
+        // 1. Parse Shared Strings if present
+        const sharedStrings = [];
+        const ssXml = await zip.readTextEntry('xl/sharedStrings.xml');
+        if (ssXml) {
+          const ssDoc = parser.parseFromString(ssXml, 'application/xml');
+          const siNodes = ssDoc.getElementsByTagName('*');
+          for (let i = 0; i < siNodes.length; i++) {
+            if (siNodes[i].localName === 'si') {
+              sharedStrings.push(getDirectTextByLocalName(siNodes[i], 't'));
+            }
+          }
+        }
+
+        // 2. Locate first worksheet path
+        let sheetPath = 'xl/worksheets/sheet1.xml';
+        const wbXml = await zip.readTextEntry('xl/workbook.xml');
+        const wbRelsXml = await zip.readTextEntry('xl/_rels/workbook.xml.rels');
+        if (wbXml && wbRelsXml) {
+          const wbDoc = parser.parseFromString(wbXml, 'application/xml');
+          const relsDoc = parser.parseFromString(wbRelsXml, 'application/xml');
+          const relMap = new Map();
+          const relNodes = relsDoc.getElementsByTagName('*');
+          for (let i = 0; i < relNodes.length; i++) {
+            if (relNodes[i].localName === 'Relationship') {
+              const id = relNodes[i].getAttribute('Id');
+              const target = relNodes[i].getAttribute('Target');
+              if (id && target) relMap.set(id, target);
+            }
+          }
+          const wbNodes = wbDoc.getElementsByTagName('*');
+          for (let i = 0; i < wbNodes.length; i++) {
+            if (wbNodes[i].localName === 'sheet') {
+              const rId =
+                wbNodes[i].getAttribute('r:id') ||
+                wbNodes[i].getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
+              if (rId && relMap.has(rId)) {
+                const target = relMap.get(rId).replace(/^(\.\.\/)+/, '').replace(/^\.?\//, '');
+                sheetPath = target.startsWith('xl/') ? target : `xl/${target}`;
+                break;
+              }
+            }
+          }
+        }
+
+        const sheetXml = await zip.readTextEntry(sheetPath);
+        if (!sheetXml) {
+          throw new Error('在 .xlsx 找不到工作表內容');
+        }
+
+        const sheetDoc = parser.parseFromString(sheetXml, 'application/xml');
+        const rows = [];
+        const allNodes = sheetDoc.getElementsByTagName('*');
+        for (let i = 0; i < allNodes.length; i++) {
+          if (allNodes[i].localName !== 'row') continue;
+          const rowEl = allNodes[i];
+          const cells = [];
+          let fallbackCol = 0;
+          for (let j = 0; j < rowEl.children.length; j++) {
+            const c = rowEl.children[j];
+            if (c.localName !== 'c') continue;
+            const ref = c.getAttribute('r');
+            const colIdx = ref ? colLettersToIndex(ref) : fallbackCol;
+            fallbackCol = (colIdx >= 0 ? colIdx : fallbackCol) + 1;
+            const type = c.getAttribute('t') || '';
+
+            let val = '';
+            if (type === 's') {
+              const vText = getDirectTextByLocalName(c, 'v').trim();
+              const idx = parseInt(vText, 10);
+              val = Number.isInteger(idx) && sharedStrings[idx] !== undefined ? sharedStrings[idx] : '';
+            } else if (type === 'inlineStr') {
+              val = getDirectTextByLocalName(c, 't');
+            } else {
+              val = getDirectTextByLocalName(c, 'v');
+            }
+            if (colIdx >= 0) {
+              cells[colIdx] = String(val ?? '').trim();
+            }
+          }
+          if (cells.some((v) => v && v.length > 0)) {
+            rows.push(cells);
+          }
+        }
+
+        if (rows.length === 0) {
+          return { records: [], maxNo: 0 };
+        }
+
+        // 3. Detect columns from header row
+        const firstRow = rows[0].map((v) => String(v || '').trim().toLowerCase());
+        let oidCol = firstRow.findIndex((h) => ['oid', 'order_id', 'orderid', 'order id', '訂單編號', '單號'].includes(h));
+        let noCol = firstRow.findIndex((h) => ['no', 'no.', 'seq', '序號', '編號', '#'].includes(h));
+        let tsCol = firstRow.findIndex((h) => ['timestamp', 'created_at', 'time', '時間', '日期'].includes(h));
+
+        let startRowIdx = 1;
+        if (oidCol === -1) {
+          // Headerless fallback
+          startRowIdx = 0;
+          if (rows[0].length >= 4 && /^\d+$/.test(rows[0][0] || '')) {
+            noCol = 0;
+            oidCol = 1;
+            tsCol = rows[0].length >= 5 ? 4 : -1;
+          } else {
+            oidCol = 0;
+            noCol = -1;
+            tsCol = -1;
+          }
+        }
+
+        const parsedRecords = [];
+        let maxNo = 0;
+
+        for (let r = startRowIdx; r < rows.length; r++) {
+          const row = rows[r];
+          const rawOid = String(row[oidCol] ?? '').trim();
+          if (!rawOid) continue;
+
+          let parsedNo = null;
+          if (noCol >= 0) {
+            const rawNo = String(row[noCol] ?? '').trim();
+            if (/^\d+$/.test(rawNo)) {
+              const n = parseInt(rawNo, 10);
+              if (Number.isSafeInteger(n) && n > 0) {
+                parsedNo = n;
+                if (n > maxNo) maxNo = n;
+              }
+            }
+          }
+
+          const rawTs = tsCol >= 0 ? String(row[tsCol] ?? '').trim() : '';
+          parsedRecords.push({
+            oid: rawOid,
+            oidKey: normalizeOidKey(rawOid),
+            no: parsedNo,
+            timestamp: rawTs
+          });
+        }
+
+        return { records: parsedRecords, maxNo };
+      }
+
+      /* =====================================================================
+       * 4. Offline Audio & Haptic Feedback (Web Audio API)
+       * ===================================================================== */
+      let audioCtx = null;
+
+      function ensureAudioContext() {
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (Ctx) {
+            try { audioCtx = new Ctx(); } catch (_) { audioCtx = null; }
+          }
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      }
+
+      function playToneSequence(notes, vibrationPattern) {
+        if (!state.soundEnabled) return;
+        try {
+          if (navigator.vibrate && vibrationPattern) {
+            navigator.vibrate(vibrationPattern);
+          }
+        } catch (_) {}
+
+        const ctx = ensureAudioContext();
+        if (!ctx) return;
+
+        try {
+          const now = ctx.currentTime;
+          for (const note of notes) {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = note.type || 'sine';
+            osc.frequency.setValueAtTime(note.freq, now + note.start);
+            gain.gain.setValueAtTime(0.0001, now + note.start);
+            gain.gain.exponentialRampToValueAtTime(note.volume || 0.16, now + note.start + 0.01);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + note.start + note.duration);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + note.start);
+            osc.stop(now + note.start + note.duration + 0.02);
+          }
+        } catch (_) {}
+      }
+
+      function feedbackSuccess() {
+        playToneSequence(
+          [{ freq: 980, start: 0, duration: 0.085, volume: 0.16, type: 'sine' }],
+          35
+        );
+      }
+
+      function feedbackError() {
+        playToneSequence(
+          [
+            { freq: 300, start: 0, duration: 0.12, volume: 0.22, type: 'square' },
+            { freq: 240, start: 0.15, duration: 0.16, volume: 0.22, type: 'square' }
+          ],
+          [70, 50, 90]
+        );
+      }
+
+      function feedbackWarning() {
+        playToneSequence(
+          [
+            { freq: 520, start: 0, duration: 0.1, volume: 0.18, type: 'triangle' },
+            { freq: 620, start: 0.13, duration: 0.12, volume: 0.18, type: 'triangle' }
+          ],
+          [55, 45, 55]
+        );
+      }
+
+      /* =====================================================================
+       * 5. Persistence Layer (IndexedDB -> localStorage -> Memory Fallback)
+       * ===================================================================== */
+      const DB_NAME = 'fuuffy_scanner_db';
+      const DB_VERSION = 1;
+      const LS_KEY = 'fuuffy_scanner_fallback_v1';
+
+      const state = {
+        db: null,
+        storageMode: 'memory', // 'indexeddb' | 'localstorage' | 'memory'
+        storagePersisted: null,
+        currentBatch: [],
+        currentBatchByOidKey: new Map(),
+        oidHistoryByKey: new Map(),
+        nextNo: 1,
+        nextLocalId: 1,
+        lastExportFilename: null,
+        soundEnabled: true,
+        approvedHistoryOverrideOidKey: null,
+        lastFocusJumpAt: 0,
+        lastSavedRecordId: null
+      };
+
+      // Serialize persistence writes to guarantee strict ordering
+      let writeQueue = Promise.resolve();
+      function enqueueWrite(fn) {
+        writeQueue = writeQueue.then(fn).catch((err) => {
+          console.error('Storage write failed:', err);
+          setStatus('error', '本機儲存寫入異常，請盡快匯出 Excel 備份！');
+        });
+        return writeQueue;
+      }
+
+      function openIndexedDB() {
+        return new Promise((resolve, reject) => {
+          if (typeof indexedDB === 'undefined') {
+            reject(new Error('IndexedDB unavailable'));
+            return;
+          }
+          let req;
+          try {
+            req = indexedDB.open(DB_NAME, DB_VERSION);
+          } catch (err) {
+            reject(err);
+            return;
+          }
+          req.onupgradeneeded = (e) => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains('current_batch')) {
+              db.createObjectStore('current_batch', { keyPath: 'id' });
+            }
+            if (!db.objectStoreNames.contains('oid_history')) {
+              db.createObjectStore('oid_history', { keyPath: 'oidKey' });
+            }
+            if (!db.objectStoreNames.contains('meta')) {
+              db.createObjectStore('meta', { keyPath: 'key' });
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error || new Error('IndexedDB open error'));
+        });
+      }
+
+      function idbReadAll(db, storeName) {
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(storeName, 'readonly');
+          const req = tx.objectStore(storeName).getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      function saveLocalStorageSnapshot() {
+        if (state.storageMode !== 'localstorage') return;
+        const payload = {
+          currentBatch: state.currentBatch,
+          oidHistory: Array.from(state.oidHistoryByKey.values()),
+          meta: {
+            nextNo: state.nextNo,
+            lastExportFilename: state.lastExportFilename,
+            soundEnabled: state.soundEnabled
+          }
+        };
+        localStorage.setItem(LS_KEY, JSON.stringify(payload));
+      }
+
+      async function initStorage() {
+        // Attempt IndexedDB first
+        try {
+          const db = await openIndexedDB();
+          const [batchRows, historyRows, metaRows] = await Promise.all([
+            idbReadAll(db, 'current_batch'),
+            idbReadAll(db, 'oid_history'),
+            idbReadAll(db, 'meta')
+          ]);
+          state.db = db;
+          state.storageMode = 'indexeddb';
+
+          hydrateState(batchRows, historyRows, metaRows);
+
+          if (navigator.storage && navigator.storage.persist) {
+            try {
+              state.storagePersisted = await navigator.storage.persist();
+            } catch (_) {
+              state.storagePersisted = null;
+            }
+          }
+          return;
+        } catch (err) {
+          console.warn('IndexedDB unavailable, falling back:', err);
+        }
+
+        // Fallback 2: localStorage
+        try {
+          const probeKey = '__fuuffy_probe__';
+          localStorage.setItem(probeKey, '1');
+          localStorage.removeItem(probeKey);
+          state.storageMode = 'localstorage';
+          const raw = localStorage.getItem(LS_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            const metaArr = parsed.meta
+              ? Object.entries(parsed.meta).map(([key, value]) => ({ key, value }))
+              : [];
+            hydrateState(parsed.currentBatch || [], parsed.oidHistory || [], metaArr);
+          }
+          return;
+        } catch (err) {
+          console.warn('localStorage unavailable, using in-memory storage:', err);
+        }
+
+        // Fallback 3: In-memory only
+        state.storageMode = 'memory';
+      }
+
+      function hydrateState(batchRows, historyRows, metaRows) {
+        const sortedBatch = [...batchRows].sort((a, b) => a.id - b.id);
+        state.currentBatch = sortedBatch;
+        state.currentBatchByOidKey.clear();
+        let maxId = 0;
+        let maxBatchNo = 0;
+        for (const rec of sortedBatch) {
+          const key = rec.oidKey || normalizeOidKey(rec.oid);
+          rec.oidKey = key;
+          state.currentBatchByOidKey.set(key, rec);
+          if (rec.id > maxId) maxId = rec.id;
+          if (rec.no > maxBatchNo) maxBatchNo = rec.no;
+        }
+        state.nextLocalId = maxId + 1;
+
+        state.oidHistoryByKey.clear();
+        for (const h of historyRows) {
+          const key = h.oidKey || normalizeOidKey(h.oid);
+          h.oidKey = key;
+          state.oidHistoryByKey.set(key, h);
+        }
+
+        const metaMap = new Map();
+        for (const m of metaRows) {
+          metaMap.set(m.key, m.value);
+        }
+        const storedNextNo = Number(metaMap.get('nextNo'));
+        if (metaMap.has('nextNo') && Number.isInteger(storedNextNo) && storedNextNo >= 1) {
+          state.nextNo = storedNextNo;
+        } else {
+          state.nextNo = Math.max(1, maxBatchNo + 1);
+        }
+        state.lastExportFilename = metaMap.get('lastExportFilename') || null;
+        if (metaMap.has('soundEnabled')) {
+          state.soundEnabled = Boolean(metaMap.get('soundEnabled'));
+        }
+      }
+
+      function persistAddRecord(record, nextNo) {
+        return enqueueWrite(() => new Promise((resolve, reject) => {
+          if (state.storageMode === 'indexeddb' && state.db) {
+            const tx = state.db.transaction(['current_batch', 'meta'], 'readwrite');
+            tx.objectStore('current_batch').put(record);
+            tx.objectStore('meta').put({ key: 'nextNo', value: nextNo });
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          } else {
+            saveLocalStorageSnapshot();
+            resolve();
+          }
+        }));
+      }
+
+      function persistDeleteAndRenumber(deletedId, updatedRecords, nextNo) {
+        return enqueueWrite(() => new Promise((resolve, reject) => {
+          if (state.storageMode === 'indexeddb' && state.db) {
+            const tx = state.db.transaction(['current_batch', 'meta'], 'readwrite');
+            const batchStore = tx.objectStore('current_batch');
+            batchStore.delete(deletedId);
+            for (const rec of updatedRecords) {
+              batchStore.put(rec);
+            }
+            tx.objectStore('meta').put({ key: 'nextNo', value: nextNo });
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          } else {
+            saveLocalStorageSnapshot();
+            resolve();
+          }
+        }));
+      }
+
+      function persistEndBatch(archivedHistoryEntries) {
+        return enqueueWrite(() => new Promise((resolve, reject) => {
+          if (state.storageMode === 'indexeddb' && state.db) {
+            const tx = state.db.transaction(['current_batch', 'oid_history', 'meta'], 'readwrite');
+            tx.objectStore('current_batch').clear();
+            const histStore = tx.objectStore('oid_history');
+            for (const entry of archivedHistoryEntries) {
+              histStore.put(entry);
+            }
+            tx.objectStore('meta').put({ key: 'lastExportFilename', value: null });
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          } else {
+            saveLocalStorageSnapshot();
+            resolve();
+          }
+        }));
+      }
+
+      function persistHistoryImport(entriesToPut, nextNo) {
+        return enqueueWrite(() => new Promise((resolve, reject) => {
+          if (state.storageMode === 'indexeddb' && state.db) {
+            const tx = state.db.transaction(['oid_history', 'meta'], 'readwrite');
+            const histStore = tx.objectStore('oid_history');
+            for (const entry of entriesToPut) {
+              histStore.put(entry);
+            }
+            tx.objectStore('meta').put({ key: 'nextNo', value: nextNo });
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          } else {
+            saveLocalStorageSnapshot();
+            resolve();
+          }
+        }));
+      }
+
+      function persistMeta(entries) {
+        return enqueueWrite(() => new Promise((resolve, reject) => {
+          if (state.storageMode === 'indexeddb' && state.db) {
+            const tx = state.db.transaction('meta', 'readwrite');
+            const metaStore = tx.objectStore('meta');
+            for (const [key, value] of entries) {
+              metaStore.put({ key, value });
+            }
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          } else {
+            saveLocalStorageSnapshot();
+            resolve();
+          }
+        }));
+      }
+
+      function persistResetAll() {
+        return enqueueWrite(() => new Promise((resolve, reject) => {
+          if (state.storageMode === 'indexeddb' && state.db) {
+            const tx = state.db.transaction(['current_batch', 'oid_history', 'meta'], 'readwrite');
+            tx.objectStore('current_batch').clear();
+            tx.objectStore('oid_history').clear();
+            const metaStore = tx.objectStore('meta');
+            metaStore.put({ key: 'nextNo', value: 1 });
+            metaStore.put({ key: 'lastExportFilename', value: null });
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          } else {
+            saveLocalStorageSnapshot();
+            resolve();
+          }
+        }));
+      }
+
+      /* =====================================================================
+       * 6. DOM References & UI Rendering
+       * ===================================================================== */
+      const el = {
+        storageDot: document.getElementById('storage-dot'),
+        storageStatusShort: document.getElementById('storage-status-short'),
+        storageAlert: document.getElementById('storage-alert'),
+        storageDetailText: document.getElementById('storage-detail-text'),
+        batchStartText: document.getElementById('batch-start-text'),
+
+        soundToggleBtn: document.getElementById('sound-toggle-btn'),
+        soundIcon: document.getElementById('sound-icon'),
+        soundLabel: document.getElementById('sound-label'),
+        toolsToggleBtn: document.getElementById('tools-toggle-btn'),
+        toolsPanel: document.getElementById('tools-panel'),
+
+        metricNextNo: document.getElementById('metric-next-no'),
+        metricBatchCount: document.getElementById('metric-batch-count'),
+        metricHistoryCount: document.getElementById('metric-history-count'),
+
+        statusBanner: document.getElementById('status-banner'),
+        statusText: document.getElementById('status-text'),
+
+        inputOid: document.getElementById('input-oid'),
+        inputBox: document.getElementById('input-box'),
+        inputWeight: document.getElementById('input-weight'),
+        saveBtn: document.getElementById('save-btn'),
+
+        actionBar: document.getElementById('action-bar'),
+        exportBtn: document.getElementById('export-btn'),
+        shareBtn: document.getElementById('share-btn'),
+        clearBatchBtn: document.getElementById('clear-batch-btn'),
+
+        importXlsxBtn: document.getElementById('import-xlsx-btn'),
+        importXlsxInput: document.getElementById('import-xlsx-input'),
+        resetSeqBtn: document.getElementById('reset-seq-btn'),
+        resetAllBtn: document.getElementById('reset-all-btn'),
+
+        recordsRangeLabel: document.getElementById('records-range-label'),
+        recordsList: document.getElementById('records-list'),
+
+        modalBackdrop: document.getElementById('modal-backdrop'),
+        modalHeader: document.getElementById('modal-header'),
+        modalTitle: document.getElementById('modal-title'),
+        modalBody: document.getElementById('modal-body'),
+        modalFooter: document.getElementById('modal-footer')
+      };
+
+      const clearFieldButtons = document.querySelectorAll('.clear-field-btn');
+
+      function updateClearButtons() {
+        for (const btn of clearFieldButtons) {
+          const target = document.getElementById(btn.dataset.clear);
+          if (target) {
+            btn.classList.toggle('visible', target.value.length > 0);
+          }
+        }
+      }
+
+      function setStatus(type, message) {
+        el.statusBanner.className = 'status-banner' + (type ? ` ${type}` : '');
+        el.statusText.textContent = message;
+      }
+
+      function flashInputError(inputEl) {
+        inputEl.classList.remove('input-error');
+        // Force reflow so repeated error shakes cleanly
+        void inputEl.offsetWidth;
+        inputEl.classList.add('input-error');
+      }
+
+      function clearInputErrors() {
+        el.inputOid.classList.remove('input-error');
+        el.inputBox.classList.remove('input-error');
+        el.inputWeight.classList.remove('input-error');
+      }
+
+      function focusField(inputEl, selectText = false) {
+        state.lastFocusJumpAt = performance.now();
+        try {
+          inputEl.focus({ preventScroll: true });
+        } catch (_) {
+          inputEl.focus();
+        }
+        if (selectText && typeof inputEl.select === 'function') {
+          try { inputEl.select(); } catch (_) {}
+        }
+      }
+
+      function renderStorageHealth() {
+        const isContentProtocol = location.protocol === 'content:';
+        const isFileProtocol = location.protocol === 'file:';
+
+        if (state.storageMode === 'indexeddb' && !isContentProtocol) {
+          el.storageDot.classList.remove('warn');
+          el.storageStatusShort.textContent = state.storagePersisted
+            ? '離線持久化已保護'
+            : 'IndexedDB 本機儲存就緒';
+          el.storageDetailText.textContent = `儲存引擎：IndexedDB${state.storagePersisted ? '（持久保護）' : ''}${isFileProtocol ? '（本機檔案）' : ''}`;
+          el.storageAlert.classList.remove('visible');
+        } else if (state.storageMode === 'localstorage' && !isContentProtocol) {
+          el.storageDot.classList.add('warn');
+          el.storageStatusShort.textContent = '備用儲存模式 (localStorage)';
+          el.storageDetailText.textContent = '儲存引擎：localStorage（建議定期匯出備份）';
+          el.storageAlert.classList.remove('visible');
+        } else {
+          el.storageDot.classList.add('warn');
+          el.storageStatusShort.textContent = '臨時記憶體模式（關閉即清空）';
+          el.storageDetailText.textContent = '儲存引擎：僅記憶體（受限本機開啟模式）';
+          el.storageAlert.innerHTML =
+            '<strong>注意：</strong>目前以受限的本機檔案模式開啟，關閉分頁後資料與舊批防重庫可能不會保留。' +
+            '建議關閉前務必先<strong>匯出 Excel (.xlsx)</strong>，或改從 GitHub Pages 加到手機主畫面離線使用。';
+          el.storageAlert.classList.add('visible');
+        }
+      }
+
+      function renderSoundButton() {
+        el.soundToggleBtn.classList.toggle('active', state.soundEnabled);
+        el.soundToggleBtn.setAttribute('aria-pressed', String(state.soundEnabled));
+        el.soundIcon.textContent = state.soundEnabled ? '🔊' : '🔇';
+        el.soundLabel.textContent = state.soundEnabled ? '音效開' : '已靜音';
+      }
+
+      function renderAll() {
+        const batchLen = state.currentBatch.length;
+        el.metricNextNo.textContent = `#${state.nextNo}`;
+        el.metricBatchCount.textContent = String(batchLen);
+        el.metricHistoryCount.textContent = String(state.oidHistoryByKey.size);
+
+        el.exportBtn.disabled = batchLen === 0;
+        el.shareBtn.disabled = batchLen === 0;
+        el.clearBatchBtn.disabled = batchLen === 0;
+
+        if (batchLen > 0) {
+          const firstNo = state.currentBatch[0].no;
+          const lastNo = state.currentBatch[batchLen - 1].no;
+          el.recordsRangeLabel.textContent = firstNo === lastNo
+            ? `#${firstNo} · 共 1 筆`
+            : `#${firstNo}–#${lastNo} · 共 ${batchLen} 筆`;
+          el.batchStartText.textContent = `本批開始：${state.currentBatch[0].timestamp}`;
+        } else {
+          el.recordsRangeLabel.textContent = '0 筆';
+          el.batchStartText.textContent = '本批開始：尚未開始';
+        }
+
+        renderRecordsList();
+        renderSoundButton();
+        updateClearButtons();
+      }
+
+      function renderRecordsList() {
+        const batch = state.currentBatch;
+        if (batch.length === 0) {
+          el.recordsList.innerHTML =
+            '<li class="empty-state">目前本批次尚無記錄。掃描或輸入上方三個欄位後按 Enter 或 Save 即可新增。</li>';
+          return;
+        }
+
+        const frag = document.createDocumentFragment();
+        // Display newest record first so operators immediately confirm their latest scan
+        for (let i = batch.length - 1; i >= 0; i--) {
+          const rec = batch[i];
+          const li = document.createElement('li');
+          li.className = 'record-item' + (rec.id === state.lastSavedRecordId ? ' just-added' : '');
+
+          const historyBadge = rec.fromHistoryOverride
+            ? '<span class="history-tag">曾見舊批</span>'
+            : '';
+
+          li.innerHTML =
+            '<div class="record-main">' +
+              '<div class="record-top">' +
+                `<span class="record-no">#${rec.no}</span>` +
+                `<span class="record-oid">${escapeHtml(rec.oid)}</span>` +
+                historyBadge +
+              '</div>' +
+              '<div class="record-sub">' +
+                `<span><span class="lbl">箱號</span> ${escapeHtml(rec.box_number)}</span>` +
+                `<span><span class="lbl">重量</span> ${rec.weight}</span>` +
+                `<span>${escapeHtml(rec.timestamp)}</span>` +
+              '</div>' +
+            '</div>' +
+            `<button type="button" class="record-del-btn" data-delete-id="${rec.id}" aria-label="刪除第 ${rec.no} 筆">刪除</button>`;
+          frag.appendChild(li);
+        }
+
+        el.recordsList.innerHTML = '';
+        el.recordsList.appendChild(frag);
+      }
+
+      /* =====================================================================
+       * 7. Accessible Custom Modal Engine (Guards against accidental Enter)
+       * ===================================================================== */
+      let activeModal = null;
+
+      function closeModal(result) {
+        if (!activeModal) return;
+        const resolver = activeModal.resolve;
+        activeModal = null;
+        el.modalBackdrop.classList.remove('open');
+        el.modalBackdrop.setAttribute('aria-hidden', 'true');
+        el.modalBody.innerHTML = '';
+        el.modalFooter.innerHTML = '';
+        resolver(result);
+      }
+
+      function openModal({ tone = '', title, bodyHtml, buttons, blockEnterConfirm = true }) {
+        return new Promise((resolve) => {
+          activeModal = { resolve, blockEnterConfirm };
+          el.modalHeader.className = 'modal-header' + (tone ? ` ${tone}` : '');
+          el.modalTitle.textContent = title;
+          el.modalBody.innerHTML = bodyHtml;
+          el.modalFooter.innerHTML = '';
+
+          for (const btnCfg of buttons) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `btn ${btnCfg.className || 'btn-secondary'}`;
+            btn.textContent = btnCfg.label;
+            if (btnCfg.id) btn.id = btnCfg.id;
+            btn.addEventListener('click', () => {
+              if (typeof btnCfg.onClick === 'function') {
+                const customVal = btnCfg.onClick();
+                if (customVal === false) return; // keep modal open
+                closeModal(customVal);
+              } else {
+                closeModal(btnCfg.value);
+              }
+            });
+            el.modalFooter.appendChild(btn);
+          }
+
+          el.modalBackdrop.classList.add('open');
+          el.modalBackdrop.setAttribute('aria-hidden', 'false');
+
+          // Blur background input so accidental scanner Enter doesn't type into background
+          if (document.activeElement && document.activeElement !== document.body) {
+            try { document.activeElement.blur(); } catch (_) {}
+          }
+        });
+      }
+
+      document.addEventListener('keydown', (e) => {
+        if (!activeModal) return;
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeModal(null);
+        } else if (e.key === 'Enter' && activeModal.blockEnterConfirm) {
+          // Block stray scanner Enter from accidentally confirming a modal dialog
+          if (!document.activeElement || document.activeElement.tagName !== 'INPUT') {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        }
+      }, true);
+
+      /* =====================================================================
+       * 8. Core Scanning, Two-Tier Validation & Save Workflow
+       * ===================================================================== */
+      function checkHistoryDuplicateModal(oidRaw, historyEntry) {
+        feedbackWarning();
+        const detailsRows = [
+          `<div class="modal-detail-row"><span class="k">掃描 oid</span><span class="v">${escapeHtml(oidRaw)}</span></div>`,
+          `<div class="modal-detail-row"><span class="k">來源批次</span><span class="v">${escapeHtml(historyEntry.batchLabel || '舊批次')}</span></div>`,
+          `<div class="modal-detail-row"><span class="k">舊記錄時間</span><span class="v">${escapeHtml(historyEntry.timestamp || '（無時間記錄）')}</span></div>`
+        ];
+        if (historyEntry.no) {
+          detailsRows.push(`<div class="modal-detail-row"><span class="k">舊序號</span><span class="v">#${historyEntry.no}</span></div>`);
+        }
+        if (historyEntry.occurrences && historyEntry.occurrences > 1) {
+          detailsRows.push(`<div class="modal-detail-row"><span class="k">歷史出現次數</span><span class="v">${historyEntry.occurrences} 次</span></div>`);
+        }
+
+        return openModal({
+          tone: 'warning',
+          title: '舊批次曾出現相同 oid',
+          bodyHtml:
+            '<div>此 <strong>oid</strong> 不在目前批次，但曾於過去的批次／舊檔中出現過：</div>' +
+            `<div class="modal-detail-box">${detailsRows.join('')}</div>` +
+            '<div style="font-size:13px; color:var(--text-secondary);">請確認是否要在目前批次仍使用這筆記錄？（已停用 Enter 自動確認以防誤觸）</div>',
+          blockEnterConfirm: true,
+          buttons: [
+            { id: 'modal-btn-cancel-dup', label: '取消並重掃', className: 'btn-secondary', value: 'cancel' },
+            { id: 'modal-btn-allow-dup', label: '仍要使用此 oid', className: 'btn-warning', value: 'allow' }
+          ]
+        });
+      }
+
+      async function handleOidEnter() {
+        clearInputErrors();
+        const oidRaw = el.inputOid.value.trim();
+        if (!oidRaw) {
+          feedbackError();
+          flashInputError(el.inputOid);
+          setStatus('error', '請先輸入或掃描 oid（不可空白）');
+          focusField(el.inputOid);
+          return;
+        }
+
+        el.inputOid.value = oidRaw;
+        const oidKey = normalizeOidKey(oidRaw);
+
+        // Tier 1: Same batch -> HARD BLOCK
+        const existingInBatch = state.currentBatchByOidKey.get(oidKey);
+        if (existingInBatch) {
+          feedbackError();
+          flashInputError(el.inputOid);
+          el.inputOid.value = '';
+          state.approvedHistoryOverrideOidKey = null;
+          updateClearButtons();
+          setStatus(
+            'error',
+            `本批禁止重複 oid「${oidRaw}」（已於 ${existingInBatch.timestamp} 記錄為 #${existingInBatch.no}），已清空請重掃`
+          );
+          focusField(el.inputOid);
+          return;
+        }
+
+        // Tier 2: Past batch / imported history -> Soft Confirmation
+        const existingInHistory = state.oidHistoryByKey.get(oidKey);
+        if (existingInHistory && state.approvedHistoryOverrideOidKey !== oidKey) {
+          const decision = await checkHistoryDuplicateModal(oidRaw, existingInHistory);
+          if (decision === 'allow') {
+            state.approvedHistoryOverrideOidKey = oidKey;
+            setStatus('warning', `已確認沿用舊批 oid「${oidRaw}」，請繼續輸入 box_number`);
+            focusField(el.inputBox);
+          } else {
+            el.inputOid.value = '';
+            state.approvedHistoryOverrideOidKey = null;
+            updateClearButtons();
+            setStatus('warning', `已取消重複舊批 oid「${oidRaw}」，請重新掃描`);
+            focusField(el.inputOid);
+          }
+          return;
+        }
+
+        // Valid unique oid -> move focus to box_number
+        setStatus('', `oid「${oidRaw}」檢查通過，請輸入 box_number`);
+        focusField(el.inputBox);
+      }
+
+      function handleBoxEnter() {
+        clearInputErrors();
+        const boxRaw = el.inputBox.value.trim();
+        if (!boxRaw) {
+          feedbackError();
+          flashInputError(el.inputBox);
+          setStatus('error', '請輸入 box_number（不可空白）');
+          focusField(el.inputBox);
+          return;
+        }
+        el.inputBox.value = boxRaw;
+        setStatus('', '請輸入 weight（正整數）後按 Enter 儲存');
+        focusField(el.inputWeight);
+      }
+
+      async function handleSave() {
+        if (activeModal) return;
+        clearInputErrors();
+
+        const oidRaw = el.inputOid.value.trim();
+        const boxRaw = el.inputBox.value.trim();
+        const weightRaw = el.inputWeight.value.trim();
+
+        // 1. Validate oid non-empty
+        if (!oidRaw) {
+          feedbackError();
+          flashInputError(el.inputOid);
+          setStatus('error', '請輸入 oid（三欄皆為必填）');
+          focusField(el.inputOid);
+          return;
+        }
+
+        const oidKey = normalizeOidKey(oidRaw);
+
+        // 2. Tier 1: Same batch -> HARD BLOCK
+        const existingInBatch = state.currentBatchByOidKey.get(oidKey);
+        if (existingInBatch) {
+          feedbackError();
+          flashInputError(el.inputOid);
+          el.inputOid.value = '';
+          state.approvedHistoryOverrideOidKey = null;
+          updateClearButtons();
+          setStatus(
+            'error',
+            `本批禁止重複 oid「${oidRaw}」（已記錄為 #${existingInBatch.no}），已清空 oid 請重掃`
+          );
+          focusField(el.inputOid);
+          return;
+        }
+
+        // 3. Validate box_number non-empty
+        if (!boxRaw) {
+          feedbackError();
+          flashInputError(el.inputBox);
+          setStatus('error', '請輸入 box_number（三欄皆為必填）');
+          focusField(el.inputBox);
+          return;
+        }
+
+        // 4. Validate weight strict positive integer (>= 1)
+        if (!weightRaw || !/^\d+$/.test(weightRaw)) {
+          feedbackError();
+          flashInputError(el.inputWeight);
+          setStatus('error', 'weight 必須為正整數（≥ 1，不可含小數或非數字字元）');
+          focusField(el.inputWeight, true);
+          return;
+        }
+        const weightInt = Number(weightRaw);
+        if (!Number.isSafeInteger(weightInt) || weightInt < 1) {
+          feedbackError();
+          flashInputError(el.inputWeight);
+          setStatus('error', 'weight 必須為大於 0 的正整數（≥ 1）');
+          focusField(el.inputWeight, true);
+          return;
+        }
+
+        // 5. Tier 2: Past batch / imported history check (if not already approved at oid Enter)
+        const existingInHistory = state.oidHistoryByKey.get(oidKey);
+        let fromHistoryOverride = false;
+        if (existingInHistory) {
+          if (state.approvedHistoryOverrideOidKey === oidKey) {
+            fromHistoryOverride = true;
+          } else {
+            const decision = await checkHistoryDuplicateModal(oidRaw, existingInHistory);
+            if (decision !== 'allow') {
+              el.inputOid.value = '';
+              state.approvedHistoryOverrideOidKey = null;
+              updateClearButtons();
+              setStatus('warning', `已取消重複舊批 oid「${oidRaw}」，請重新掃描`);
+              focusField(el.inputOid);
+              return;
+            }
+            fromHistoryOverride = true;
+          }
+        }
+
+        // 6. Commit synchronously to memory + focus oid immediately inside gesture (keeps Android keyboard open!)
+        const assignedNo = state.nextNo;
+        const record = {
+          id: state.nextLocalId++,
+          no: assignedNo,
+          oid: oidRaw,
+          oidKey,
+          box_number: boxRaw,
+          weight: weightInt,
+          timestamp: formatLocalTimestamp(new Date()),
+          fromHistoryOverride
+        };
+
+        state.currentBatch.push(record);
+        state.currentBatchByOidKey.set(oidKey, record);
+        state.nextNo = assignedNo + 1;
+        state.approvedHistoryOverrideOidKey = null;
+        state.lastSavedRecordId = record.id;
+
+        // Clear all inputs & return focus to oid right away
+        el.inputOid.value = '';
+        el.inputBox.value = '';
+        el.inputWeight.value = '';
+        focusField(el.inputOid);
+
+        feedbackSuccess();
+        setStatus('success', `已儲存 #${record.no} — ${record.oid}（箱號 ${record.box_number} / 重量 ${record.weight}）`);
+        renderAll();
+
+        // Persist atomically in background queue
+        persistAddRecord(record, state.nextNo);
+      }
+
+      /* =====================================================================
+       * 9. Delete Single Record & Contiguous Sequence Renumbering
+       * ===================================================================== */
+      async function handleDeleteRecord(recordId) {
+        const idx = state.currentBatch.findIndex((r) => r.id === recordId);
+        if (idx === -1) return;
+        const target = state.currentBatch[idx];
+
+        const confirmed = await openModal({
+          tone: 'danger',
+          title: '確認刪除此筆記錄？',
+          bodyHtml:
+            `<div class="modal-detail-box">` +
+              `<div class="modal-detail-row"><span class="k">序號</span><span class="v">#${target.no}</span></div>` +
+              `<div class="modal-detail-row"><span class="k">oid</span><span class="v">${escapeHtml(target.oid)}</span></div>` +
+              `<div class="modal-detail-row"><span class="k">box_number</span><span class="v">${escapeHtml(target.box_number)}</span></div>` +
+              `<div class="modal-detail-row"><span class="k">weight</span><span class="v">${target.weight}</span></div>` +
+            `</div>` +
+            '<div style="font-size:13px; color:var(--text-secondary);">刪除後會釋放本批次的該 oid（可重新錄入），並自動重編後續序號以保持連續。</div>',
+          blockEnterConfirm: true,
+          buttons: [
+            { label: '取消', className: 'btn-secondary', value: false },
+            { id: 'modal-btn-confirm-del', label: '確認刪除', className: 'btn-danger', value: true }
+          ]
+        });
+
+        if (!confirmed) {
+          focusField(el.inputOid);
+          return;
+        }
+
+        const oldLastNo = state.currentBatch[state.currentBatch.length - 1].no;
+        const deletedNo = target.no;
+
+        // Remove from current batch (note: oid_history from past batches is untouched!)
+        state.currentBatch.splice(idx, 1);
+        state.currentBatchByOidKey.delete(target.oidKey);
+
+        // Renumber subsequent contiguous items down by 1 so exported Excel has zero gaps
+        const updatedRecords = [];
+        let expectedPrevNo = deletedNo;
+        let reachedEndContiguously = true;
+
+        for (let j = idx; j < state.currentBatch.length; j++) {
+          if (state.currentBatch[j].no === expectedPrevNo + 1) {
+            expectedPrevNo = state.currentBatch[j].no;
+            state.currentBatch[j].no -= 1;
+            updatedRecords.push(state.currentBatch[j]);
+          } else {
+            reachedEndContiguously = false;
+            break;
+          }
+        }
+
+        if (reachedEndContiguously && state.nextNo === oldLastNo + 1) {
+          state.nextNo = Math.max(1, state.nextNo - 1);
+        }
+
+        state.lastSavedRecordId = null;
+        renderAll();
+        setStatus('warning', `已刪除 #${deletedNo}（${target.oid}），序號已自動重編，下一個序號為 #${state.nextNo}`);
+        await persistDeleteAndRenumber(target.id, updatedRecords, state.nextNo);
+        focusField(el.inputOid);
+      }
+
+      /* =====================================================================
+       * 10. Export .xlsx, Web Share, and End / Archive Batch
+       * ===================================================================== */
+      function buildExportFile() {
+        const bytes = buildXlsxBytes(state.currentBatch);
+        const filename = `records_${formatFileStamp(new Date())}.xlsx`;
+        const mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        const blob = new Blob([bytes], { type: mime });
+        return { blob, filename, mime };
+      }
+
+      function archiveCurrentBatchIntoHistory(batchLabel) {
+        const updatedEntries = [];
+        for (const rec of state.currentBatch) {
+          const existing = state.oidHistoryByKey.get(rec.oidKey);
+          const entry = {
+            oidKey: rec.oidKey,
+            oid: rec.oid,
+            no: rec.no,
+            timestamp: rec.timestamp,
+            batchLabel,
+            occurrences: existing ? (existing.occurrences || 1) + 1 : 1
+          };
+          state.oidHistoryByKey.set(rec.oidKey, entry);
+          updatedEntries.push(entry);
+        }
+        return updatedEntries;
+      }
+
+      async function promptPostExportClear(filename, count) {
+        const action = await openModal({
+          tone: 'success',
+          title: 'Excel 匯出完成',
+          bodyHtml:
+            `<div>已產生 <strong>${escapeHtml(filename)}</strong>（共 <strong>${count}</strong> 筆）。</div>` +
+            '<div style="font-size:13px; color:var(--text-secondary);">如果此批次尚未完成（例如需跨多日繼續累積），請選擇「保留本批」；若本批次已全部完成，選擇「結束本批」會將本批 oid 歸檔至舊批防重庫並清空清單，同時保留連續序號。</div>',
+          blockEnterConfirm: true,
+          buttons: [
+            { id: 'modal-btn-keep-batch', label: '保留本批（繼續累積）', className: 'btn-secondary', value: 'keep' },
+            { id: 'modal-btn-end-batch', label: '結束本批並開始下一檔', className: 'btn-save', value: 'end' }
+          ]
+        });
+
+        if (action === 'end') {
+          const archived = archiveCurrentBatchIntoHistory(filename);
+          state.currentBatch = [];
+          state.currentBatchByOidKey.clear();
+          state.lastExportFilename = null;
+          state.lastSavedRecordId = null;
+          state.approvedHistoryOverrideOidKey = null;
+          await persistEndBatch(archived);
+          renderAll();
+          setStatus('success', `已結束本批並歸檔 ${archived.length} 筆 oid 至舊批防重庫，下一個序號為 #${state.nextNo}`);
+        } else {
+          setStatus('success', `已匯出 ${filename}，本批 ${count} 筆資料已保留可跨日繼續累積`);
+        }
+        focusField(el.inputOid);
+      }
+
+      async function handleExportXlsx() {
+        if (state.currentBatch.length === 0) return;
+        const count = state.currentBatch.length;
+        const { blob, filename } = buildExportFile();
+
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+
+        state.lastExportFilename = filename;
+        await persistMeta([['lastExportFilename', filename]]);
+        await promptPostExportClear(filename, count);
+      }
+
+      async function handleShareXlsx() {
+        if (state.currentBatch.length === 0) return;
+        const count = state.currentBatch.length;
+        const { blob, filename, mime } = buildExportFile();
+        try {
+          const file = new File([blob], filename, { type: mime });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({
+              files: [file],
+              title: filename,
+              text: `入倉掃描記錄（共 ${count} 筆）`
+            });
+            state.lastExportFilename = filename;
+            await persistMeta([['lastExportFilename', filename]]);
+            await promptPostExportClear(filename, count);
+          } else {
+            await handleExportXlsx();
+          }
+        } catch (err) {
+          if (err && err.name === 'AbortError') {
+            setStatus('', '已取消分享');
+            focusField(el.inputOid);
+          } else {
+            await handleExportXlsx();
+          }
+        }
+      }
+
+      async function handleManualEndBatch() {
+        if (state.currentBatch.length === 0) return;
+        const count = state.currentBatch.length;
+        const defaultArchive = Boolean(state.lastExportFilename);
+        const label = state.lastExportFilename || `手動結束批次 (${formatLocalTimestamp(new Date())})`;
+
+        const result = await openModal({
+          tone: 'warning',
+          title: '結束並清空目前批次？',
+          bodyHtml:
+            `<div>目前批次共有 <strong>${count}</strong> 筆記錄${state.lastExportFilename ? `（最近已匯出 <code>${escapeHtml(state.lastExportFilename)}</code>）` : '（<strong>尚未匯出 Excel</strong>）'}。</div>` +
+            `<label class="modal-checkbox-row">` +
+              `<input type="checkbox" id="archive-oid-checkbox" ${defaultArchive ? 'checked' : ''} />` +
+              `<span>同時將本批 ${count} 筆 oid 歸檔至「舊批防重庫」（序號 #${state.nextNo} 一律保留接續）</span>` +
+            `</label>`,
+          blockEnterConfirm: true,
+          buttons: [
+            { label: '取消', className: 'btn-secondary', value: null },
+            {
+              id: 'modal-btn-manual-clear',
+              label: '確認清空本批',
+              className: 'btn-warning',
+              onClick: () => {
+                const cb = document.getElementById('archive-oid-checkbox');
+                return { archive: Boolean(cb && cb.checked) };
+              }
+            }
+          ]
+        });
+
+        if (!result) {
+          focusField(el.inputOid);
+          return;
+        }
+
+        const archived = result.archive ? archiveCurrentBatchIntoHistory(label) : [];
+        state.currentBatch = [];
+        state.currentBatchByOidKey.clear();
+        state.lastExportFilename = null;
+        state.lastSavedRecordId = null;
+        state.approvedHistoryOverrideOidKey = null;
+
+        await persistEndBatch(archived);
+        renderAll();
+        setStatus(
+          'success',
+          result.archive
+            ? `已結束本批並歸檔 ${archived.length} 筆 oid，下一個序號為 #${state.nextNo}`
+            : `已清空本批 ${count} 筆記錄（未歸檔至舊批防重庫），下一個序號為 #${state.nextNo}`
+        );
+        focusField(el.inputOid);
+      }
+
+      /* =====================================================================
+       * 11. Multi-file .xlsx Import & Separate Reset Actions
+       * ===================================================================== */
+      async function handleImportFiles(fileList) {
+        const files = Array.from(fileList || []);
+        if (files.length === 0) return;
+
+        let totalNew = 0;
+        let totalUpdated = 0;
+        let highestNo = 0;
+        const errors = [];
+        const entriesToPut = [];
+
+        for (const file of files) {
+          try {
+            const parsed = await parseXlsxFile(file);
+            if (parsed.maxNo > highestNo) highestNo = parsed.maxNo;
+
+            for (const rec of parsed.records) {
+              const existing = state.oidHistoryByKey.get(rec.oidKey);
+              const entry = {
+                oidKey: rec.oidKey,
+                oid: rec.oid,
+                no: rec.no ?? (existing ? existing.no : null),
+                timestamp: rec.timestamp || (existing ? existing.timestamp : ''),
+                batchLabel: file.name,
+                occurrences: existing ? (existing.occurrences || 1) + 1 : 1
+              };
+              if (existing) {
+                totalUpdated++;
+              } else {
+                totalNew++;
+              }
+              state.oidHistoryByKey.set(rec.oidKey, entry);
+              entriesToPut.push(entry);
+            }
+          } catch (err) {
+            errors.push(`${file.name}：${err.message || '解析失敗'}`);
+          }
+        }
+
+        let seqAdvancedMsg = '';
+        if (highestNo >= state.nextNo) {
+          state.nextNo = highestNo + 1;
+          seqAdvancedMsg = `，下一個序號已自動接續至 #${state.nextNo}`;
+        }
+
+        if (entriesToPut.length > 0 || seqAdvancedMsg) {
+          await persistHistoryImport(entriesToPut, state.nextNo);
+        }
+
+        renderAll();
+
+        if (errors.length > 0) {
+          feedbackError();
+          await openModal({
+            tone: 'warning',
+            title: '匯入完成（部分檔案異常）',
+            bodyHtml:
+              `<div>成功新增 <strong>${totalNew}</strong> 筆舊批 oid、更新 <strong>${totalUpdated}</strong> 筆${seqAdvancedMsg}。</div>` +
+              `<div class="modal-detail-box" style="color:var(--danger);">${errors.map((e) => `<div>${escapeHtml(e)}</div>`).join('')}</div>`,
+            blockEnterConfirm: true,
+            buttons: [{ label: '知道了', className: 'btn-secondary', value: true }]
+          });
+        } else {
+          feedbackSuccess();
+          setStatus(
+            'success',
+            `已匯入 ${files.length} 個檔案：新增 ${totalNew} 筆、更新 ${totalUpdated} 筆舊批 oid${seqAdvancedMsg}`
+          );
+        }
+        focusField(el.inputOid);
+      }
+
+      async function handleResetSequenceOnly() {
+        const batchNote = state.currentBatch.length > 0
+          ? `<div style="color:var(--warning); font-size:13px;">提醒：目前本批尚有 ${state.currentBatch.length} 筆未結束記錄，重設序號只會影響<strong>之後新增</strong>的記錄。建議先匯出並結束本批再重設。</div>`
+          : '';
+
+        const confirmed = await openModal({
+          tone: 'warning',
+          title: '只重設序號回 #1？',
+          bodyHtml:
+            `<div>目前下一個序號為 <strong>#${state.nextNo}</strong>。確定要將下一個序號重設為 <strong>#1</strong> 嗎？</div>` +
+            '<div style="font-size:13px; color:var(--text-secondary);">舊批次 oid 歷史防重庫與本批現有記錄都會完整保留。</div>' +
+            batchNote,
+          blockEnterConfirm: true,
+          buttons: [
+            { label: '取消', className: 'btn-secondary', value: false },
+            { id: 'modal-btn-confirm-reset-seq', label: '確認重設回 #1', className: 'btn-warning', value: true }
+          ]
+        });
+
+        if (!confirmed) {
+          focusField(el.inputOid);
+          return;
+        }
+
+        state.nextNo = 1;
+        await persistMeta([['nextNo', 1]]);
+        renderAll();
+        setStatus('success', '序號已重設回 #1（舊批 oid 防重庫已完整保留）');
+        focusField(el.inputOid);
+      }
+
+      async function handleResetAll() {
+        const confirmed = await openModal({
+          tone: 'danger',
+          title: '危險操作：完全 Reset 所有資料',
+          bodyHtml:
+            `<div>這將會<strong>永久刪除</strong>：</div>` +
+            `<div class="modal-detail-box">` +
+              `<div class="modal-detail-row"><span class="k">本批未匯出記錄</span><span class="v">${state.currentBatch.length} 筆</span></div>` +
+              `<div class="modal-detail-row"><span class="k">舊批歷史防重庫</span><span class="v">${state.oidHistoryByKey.size} 筆</span></div>` +
+              `<div class="modal-detail-row"><span class="k">序號計數器</span><span class="v">#${state.nextNo} → #1</span></div>` +
+            `</div>` +
+            `<div style="font-size:13px;">請輸入 <strong style="font-family:var(--font-mono); color:var(--danger);">RESET</strong> 以確認執行：</div>` +
+            `<input id="reset-confirm-input" type="text" class="modal-confirm-input" placeholder="輸入 RESET" autocomplete="off" autocapitalize="characters" />`,
+          blockEnterConfirm: true,
+          buttons: [
+            { label: '取消', className: 'btn-secondary', value: false },
+            {
+              id: 'modal-btn-confirm-reset-all',
+              label: '確認全部清空',
+              className: 'btn-danger',
+              onClick: () => {
+                const inp = document.getElementById('reset-confirm-input');
+                if (!inp || inp.value.trim().toUpperCase() !== 'RESET') {
+                  feedbackError();
+                  if (inp) {
+                    inp.style.borderColor = 'var(--danger)';
+                    inp.focus();
+                  }
+                  return false;
+                }
+                return true;
+              }
+            }
+          ]
+        });
+
+        if (!confirmed) {
+          focusField(el.inputOid);
+          return;
+        }
+
+        state.currentBatch = [];
+        state.currentBatchByOidKey.clear();
+        state.oidHistoryByKey.clear();
+        state.nextNo = 1;
+        state.lastExportFilename = null;
+        state.lastSavedRecordId = null;
+        state.approvedHistoryOverrideOidKey = null;
+
+        await persistResetAll();
+        renderAll();
+        setStatus('warning', '已完成完全 Reset：本批記錄與舊批防重庫已清空，序號歸 #1');
+        focusField(el.inputOid);
+      }
+
+      /* =====================================================================
+       * 12. Event Bindings
+       * ===================================================================== */
+      function isEnterKeyEvent(e) {
+        if (e.isComposing || e.keyCode === 229) return false;
+        return e.key === 'Enter' || e.keyCode === 13;
+      }
+
+      function shouldIgnoreRapidTrailingEnter() {
+        // Guards against HID barcode scanners emitting \r\n (two rapid Enter events)
+        return (performance.now() - state.lastFocusJumpAt) < 90;
+      }
+
+      document.getElementById('entry-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        handleSave();
+      });
+
+      el.inputOid.addEventListener('keydown', (e) => {
+        if (!isEnterKeyEvent(e)) return;
+        e.preventDefault();
+        if (shouldIgnoreRapidTrailingEnter()) return;
+        handleOidEnter();
+      });
+
+      el.inputBox.addEventListener('keydown', (e) => {
+        if (!isEnterKeyEvent(e)) return;
+        e.preventDefault();
+        if (shouldIgnoreRapidTrailingEnter()) return;
+        handleBoxEnter();
+      });
+
+      el.inputWeight.addEventListener('keydown', (e) => {
+        if (!isEnterKeyEvent(e)) return;
+        e.preventDefault();
+        if (shouldIgnoreRapidTrailingEnter()) return;
+        handleSave();
+      });
+
+      el.inputOid.addEventListener('input', () => {
+        el.inputOid.classList.remove('input-error');
+        const currentKey = normalizeOidKey(el.inputOid.value);
+        if (state.approvedHistoryOverrideOidKey && state.approvedHistoryOverrideOidKey !== currentKey) {
+          state.approvedHistoryOverrideOidKey = null;
+        }
+        updateClearButtons();
+      });
+
+      el.inputBox.addEventListener('input', () => {
+        el.inputBox.classList.remove('input-error');
+        updateClearButtons();
+      });
+
+      el.inputWeight.addEventListener('input', () => {
+        el.inputWeight.classList.remove('input-error');
+        updateClearButtons();
+      });
+
+      for (const btn of clearFieldButtons) {
+        btn.addEventListener('mousedown', (e) => e.preventDefault());
+        btn.addEventListener('click', () => {
+          const target = document.getElementById(btn.dataset.clear);
+          if (!target) return;
+          target.value = '';
+          if (target === el.inputOid) state.approvedHistoryOverrideOidKey = null;
+          updateClearButtons();
+          focusField(target);
+        });
+      }
+
+      // Prevent button mousedown from dropping virtual keyboard before click refocuses oid
+      el.saveBtn.addEventListener('mousedown', (e) => e.preventDefault());
+      el.saveBtn.addEventListener('click', () => {
+        handleSave();
+      });
+
+      el.exportBtn.addEventListener('click', handleExportXlsx);
+      el.shareBtn.addEventListener('click', handleShareXlsx);
+      el.clearBatchBtn.addEventListener('click', handleManualEndBatch);
+
+      el.soundToggleBtn.addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        renderSoundButton();
+        persistMeta([['soundEnabled', state.soundEnabled]]);
+        if (state.soundEnabled) feedbackSuccess();
+      });
+
+      el.toolsToggleBtn.addEventListener('click', () => {
+        const isOpen = el.toolsPanel.classList.toggle('open');
+        el.toolsToggleBtn.classList.toggle('active', isOpen);
+        el.toolsToggleBtn.setAttribute('aria-expanded', String(isOpen));
+      });
+
+      el.importXlsxBtn.addEventListener('click', () => {
+        el.importXlsxInput.value = '';
+        el.importXlsxInput.click();
+      });
+
+      el.importXlsxInput.addEventListener('change', (e) => {
+        handleImportFiles(e.target.files);
+      });
+
+      el.resetSeqBtn.addEventListener('click', handleResetSequenceOnly);
+      el.resetAllBtn.addEventListener('click', handleResetAll);
+
+      el.recordsList.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-delete-id]');
+        if (!btn) return;
+        const id = Number(btn.dataset.deleteId);
+        if (Number.isFinite(id)) {
+          handleDeleteRecord(id);
+        }
+      });
+
+      // Warn before closing tab when running in restricted memory mode with unsaved records
+      window.addEventListener('beforeunload', (e) => {
+        if (state.currentBatch.length > 0 && state.storageMode === 'memory') {
+          e.preventDefault();
+          e.returnValue = '';
+        }
+      });
+
+      /* =====================================================================
+       * 13. Bootstrap & Optional Service Worker Registration (HTTPS / Localhost)
+       * ===================================================================== */
+      function detectFileShareSupport() {
+        try {
+          if (typeof navigator.share === 'function' && typeof navigator.canShare === 'function') {
+            const testFile = new File(['x'], 'test.xlsx', {
+              type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+            });
+            if (navigator.canShare({ files: [testFile] })) {
+              el.shareBtn.style.display = 'inline-flex';
+              el.actionBar.classList.add('has-share');
+            }
+          }
+        } catch (_) {}
+      }
+
+      function registerOptionalServiceWorker() {
+        const isSecureOrigin =
+          location.protocol === 'https:' ||
+          location.hostname === 'localhost' ||
+          location.hostname === '127.0.0.1';
+        if (!isSecureOrigin) return;
+        const manifestLink = document.createElement('link');
+        manifestLink.rel = 'manifest';
+        manifestLink.href = './manifest.json';
+        document.head.appendChild(manifestLink);
+        if ('serviceWorker' in navigator) {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        }
+      }
+
+      async function bootstrap() {
+        detectFileShareSupport();
+        await initStorage();
+        renderStorageHealth();
+        renderAll();
+        registerOptionalServiceWorker();
+        focusField(el.inputOid);
+      }
+
+      bootstrap();
+    })();
+  </script>
+</body>
+</html>

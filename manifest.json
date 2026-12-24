@@ -1,0 +1,19 @@
+{
+  "name": "入倉掃描記錄 | Packing Logger",
+  "short_name": "掃描記錄",
+  "description": "Android 離線掃描記錄與 Excel (.xlsx) 匯出工具，支援跨日批次作業、兩層 oid 防重與跨檔案連續序號。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f1f4f8",
+  "theme_color": "#0f766e",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%230f766e'/%3E%3Cpath d='M48 72l48-24 48 24v48l-48 24-48-24V72z' fill='none' stroke='%23ffffff' stroke-width='10' stroke-linejoin='round'/%3E%3Cpath d='M48 72l48 24 48-24M96 96v48' fill='none' stroke='%23ffffff' stroke-width='10' stroke-linejoin='round'/%3E%3C/svg%3E",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
