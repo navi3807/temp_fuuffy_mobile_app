@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fuuffy-packing-logger-v1';
+const CACHE_NAME = 'fuuffy-packing-logger-v2';
 const ASSETS = [
   './',
   './index.html',

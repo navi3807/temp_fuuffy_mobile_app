@@ -1011,7 +1011,7 @@
             <div class="field-group">
               <div class="field-header">
                 <label class="field-label" for="input-box">box_number</label>
-                <span class="field-hint">→ weight</span>
+                <span class="field-hint">整數 →</span>
               </div>
               <div class="input-wrap">
                 <input
@@ -1019,12 +1019,12 @@
                   name="box_number"
                   type="text"
                   class="text-input"
-                  placeholder="箱號"
-                  inputmode="text"
+                  placeholder="箱號 (整數)"
+                  inputmode="numeric"
+                  pattern="[0-9]*"
                   enterkeyhint="next"
                   autocomplete="off"
                   autocorrect="off"
-                  autocapitalize="off"
                   spellcheck="false"
                 />
                 <button type="button" class="clear-field-btn" data-clear="input-box" tabindex="-1" aria-label="清除 box_number">×</button>
@@ -1322,11 +1322,15 @@
           const r = i + 2;
           const noVal = Number(rec.no);
           const weightVal = Number(rec.weight);
+          const rawBoxStr = String(rec.box_number ?? '').trim();
+          const boxCellXml = (/^\d+$/.test(rawBoxStr) && Number.isSafeInteger(Number(rawBoxStr)))
+            ? `<c r="C${r}" s="3"><v>${Number(rawBoxStr)}</v></c>`
+            : `<c r="C${r}" s="2" t="inlineStr"><is><t xml:space="preserve">${sanitizeXmlText(rec.box_number)}</t></is></c>`;
           rowXmlParts.push(
             `<row r="${r}">` +
               `<c r="A${r}" s="3"><v>${noVal}</v></c>` +
               `<c r="B${r}" s="2" t="inlineStr"><is><t xml:space="preserve">${sanitizeXmlText(rec.oid)}</t></is></c>` +
-              `<c r="C${r}" s="2" t="inlineStr"><is><t xml:space="preserve">${sanitizeXmlText(rec.box_number)}</t></is></c>` +
+              boxCellXml +
               `<c r="D${r}" s="3"><v>${weightVal}</v></c>` +
               `<c r="E${r}" s="2" t="inlineStr"><is><t>${sanitizeXmlText(rec.timestamp)}</t></is></c>` +
             '</row>'
@@ -2374,7 +2378,14 @@
           focusField(el.inputBox);
           return;
         }
-        el.inputBox.value = boxRaw;
+        if (!/^\d+$/.test(boxRaw) || !Number.isSafeInteger(Number(boxRaw))) {
+          feedbackError();
+          flashInputError(el.inputBox);
+          setStatus('error', 'box_number 必須為整數數字（不可含小數、符號或文字）');
+          focusField(el.inputBox, true);
+          return;
+        }
+        el.inputBox.value = String(Number(boxRaw));
         setStatus('', '請輸入 weight（正整數）後按 Enter 儲存');
         focusField(el.inputWeight);
       }
@@ -2414,7 +2425,7 @@
           return;
         }
 
-        // 3. Validate box_number non-empty
+        // 3. Validate box_number strict integer
         if (!boxRaw) {
           feedbackError();
           flashInputError(el.inputBox);
@@ -2422,6 +2433,14 @@
           focusField(el.inputBox);
           return;
         }
+        if (!/^\d+$/.test(boxRaw) || !Number.isSafeInteger(Number(boxRaw))) {
+          feedbackError();
+          flashInputError(el.inputBox);
+          setStatus('error', 'box_number 必須為整數數字（不可含小數、符號或文字）');
+          focusField(el.inputBox, true);
+          return;
+        }
+        const boxInt = Number(boxRaw);
 
         // 4. Validate weight strict positive integer (>= 1)
         if (!weightRaw || !/^\d+$/.test(weightRaw)) {
@@ -2467,7 +2486,7 @@
           no: assignedNo,
           oid: oidRaw,
           oidKey,
-          box_number: boxRaw,
+          box_number: boxInt,
           weight: weightInt,
           timestamp: formatLocalTimestamp(new Date()),
           fromHistoryOverride
